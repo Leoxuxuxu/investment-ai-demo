@@ -1,0 +1,22 @@
+# Python 虚拟环境
+.venv/
+tutorial-env/
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# 私密环境配置
+.env
+.env.*
+!.env.example
+
+# 运行输出
+outputs/
+outputs_check/
+*.log
+
+# 编辑器本地配置
+.vscode/
+.idea/
