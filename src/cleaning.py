@@ -22,6 +22,7 @@ def clean_cashflows(records):
             continue  # 跳过当前记录，处理下一条
 
         try:
+            # 临时故障：错误地把负金额转为正金额。
             amount = Decimal(raw_amount)
         except InvalidOperation:
             errors.append({

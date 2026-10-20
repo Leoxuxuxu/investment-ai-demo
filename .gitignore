@@ -20,3 +20,6 @@ outputs_check/
 # 编辑器本地配置
 .vscode/
 .idea/
+
+# 本地接口验证截图
+docs/screenshots/
