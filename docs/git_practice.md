@@ -165,3 +165,89 @@ git diff HEAD~2 HEAD -- docs/revert_demo.txt
 
 参考：https://git-scm.com/docs/git-revert.html
 参考：https://git-scm.com/docs/git-reset.html
+
+## Git Bash 环境与测试常用命令
+
+以下为本次Python与pytest练习补充的命令速查，不重复前文的Git初始化、暂存、提交、冲突及推送命令。先按“基础操作命令参考”进入项目根目录。这里只记录用法，不表示这些命令已在本次编辑中执行。
+
+### 激活、确认和退出虚拟环境
+
+```bash
+source .venv/Scripts/activate
+python -c "import sys; print(sys.executable)"
+```
+
+第一条激活环境；第二条确认当前Python路径，应指向项目中的 .venv/Scripts/python.exe。激活只对当前终端会话生效，新开终端通常需要重新激活。
+
+```bash
+deactivate
+```
+
+退出虚拟环境，不会删除环境或已安装的库。以下Python命令均假设已激活环境。
+
+### 安装测试工具和保存依赖
+
+```bash
+python -m pip install pytest
+python -m pip --version
+python -m pytest --version
+python -m pip freeze > requirements.txt
+```
+
+安装pytest只需在尚未安装时执行；两个version命令分别查看安装工具与测试工具版本。freeze将当前环境的库版本写入依赖清单，会覆盖原文件；应在确认使用项目环境后执行，并按前文方法检查修改再提交。
+
+python -m 表示用当前Python运行指定模块；pip负责安装库，pytest负责运行测试。
+
+### 运行全部测试、指定文件及筛选场景
+
+```bash
+python -m pytest -v
+python -m pytest tests/test_cleaning.py -v
+python -m pytest tests/test_cleaning.py -k negative_amount -v
+```
+
+这三条是不同使用方式，无需每次全部执行：第一条自动发现项目测试，第二条只运行清洗测试文件，第三条只运行名称匹配negative_amount的测试。-v显示每项测试的名称及结果。
+
+故障练习顺序为：先确认通过；临时把负金额转正，观察负金额测试失败；删除故障代码后重新运行全部测试。不要为通过测试而修改正确的预期值。
+
+### 在终端显示并保存测试输出
+
+```bash
+mkdir -p outputs
+set -o pipefail
+python -m pytest tests/test_cleaning.py -v 2>&1 | tee outputs/pytest_result.txt
+echo $?
+```
+
+- mkdir -p：创建目录；已有目录则继续，不清空已有文件。
+- set -o pipefail：使管道能反映pytest的失败状态，对当前Bash会话生效。
+- 2>&1：将错误输出合并到普通输出中，一并记录。
+- tee：同时显示和保存输出；这里会覆盖同名记录文件。
+- echo $?：必须紧接上一条命令执行，查看其退出码。全部测试通过且保存成功时为0；非零需查看原因。
+
+```bash
+cat outputs/pytest_result.txt
+```
+
+查看已保存的结果。测试输出位于已忽略的outputs目录，不需要提交；测试代码和说明文档需要提交。输出记录应按实际结果填写，不凭预期写成通过。
+
+### 查看目录、文件和当前分支
+
+```bash
+pwd
+ls -a
+git branch --show-current
+git branch --list
+```
+
+pwd显示当前目录；ls -a列出包括 .git、.gitignore 在内的隐藏项目；后两条分别显示当前分支和本地分支清单，便于提交前确认位置。
+
+### 查看本次练习代码修改
+
+```bash
+git diff -- src/cleaning.py tests/test_cleaning.py requirements.txt docs/test_practice.md
+```
+
+检查已追踪文件中尚未暂存的修改；新文件在加入暂存区之前不会显示在普通git diff中。暂存后的检查与提交继续使用前文命令。
+
+Git Bash粘贴命令可用Shift + Insert或右键Paste；只复制命令，不复制提示符 $。在Git Bash中查看Python文件时不会执行它，运行程序需使用python命令。
