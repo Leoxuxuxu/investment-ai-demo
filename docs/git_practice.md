@@ -17,11 +17,14 @@ python -c "import sys; print(sys.executable)"  # 确认使用.venv中的Python
 ```bash
 git status                         # 查看当前分支和修改
 git diff                           # 已追踪文件的未暂存修改
-git add src/ tests/ docs/ requirements.txt
+git add -A                         # 暂存整个仓库的新增、修改和删除
+git diff --cached --stat           # 查看暂存文件与修改规模
 git diff --cached                  # 检查准备提交的内容
 git commit -m "说明本次修改"
 git log --oneline --graph -8
 ```
+
+整个仓库的修改都属于本次任务时，用 `git add -A` 最方便；只想提交部分内容时，改用 `git add -A src/ tests/ docs/architecture.md` 等指定路径。暂存后仍需commit才会生成版本。`.gitignore`不会自动排除已经被追踪的文件，提交前务必检查暂存内容。
 
 新文件在暂存前不显示在普通diff中。仅暂存本次需要的文件，不提交密钥、真实客户资料、虚拟环境和运行输出。`git init`只在首次创建仓库时执行。分页查看按 `q` 退出。
 
