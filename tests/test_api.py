@@ -3,7 +3,7 @@ from decimal import Decimal
 import pytest
 from fastapi.testclient import TestClient
 
-from src.api import app
+from src.app import app
 
 
 @pytest.fixture

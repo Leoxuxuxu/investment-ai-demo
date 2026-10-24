@@ -3,7 +3,7 @@ from decimal import Decimal
 
 import pytest
 
-from src.cleaning import clean_cashflows
+from src.services.cleaning import clean_cashflows
 
 
 @pytest.fixture

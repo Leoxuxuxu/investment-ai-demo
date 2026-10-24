@@ -1,0 +1,164 @@
+from datetime import date as Date
+from decimal import Decimal
+from typing import Annotated
+from fastapi import FastAPI, HTTPException, Path
+from pydantic import BaseModel, ConfigDict, Field
+
+import logging
+import uuid
+from pathlib import Path as FilePath
+
+from fastapi import Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from src.api.routes import router
+from src.schemas import ErrorItem, ErrorResponse
+
+app = FastAPI(title="投资资料处理助手")
+
+
+output_dir = FilePath(__file__).resolve().parent.parent / "outputs"
+output_dir.mkdir(parents=True, exist_ok=True)
+
+logger = logging.getLogger("investment_api")
+logger.setLevel(logging.INFO)
+logger.propagate = False
+
+if not logger.handlers:
+    handler = logging.FileHandler(
+        output_dir / "api.log",
+        encoding="utf-8",
+    )
+    handler.setFormatter(
+        logging.Formatter(
+            "%(asctime)s %(levelname)s %(message)s"
+        )
+    )
+    logger.addHandler(handler)
+
+
+@app.middleware("http")
+async def add_request_id(request: Request, call_next):
+    request.state.request_id = uuid.uuid4().hex
+
+    response = await call_next(request)
+
+    response.headers["X-Request-ID"] = request.state.request_id
+
+    logger.info(
+        "request_id=%s method=%s status=%s",
+        request.state.request_id,
+        request.method,
+        response.status_code,
+    )
+
+    return response
+def error_response(
+    request: Request,
+    status_code: int,
+    code: str,
+    message: str,
+    details: list[ErrorItem] | None = None,
+    headers: dict[str, str] | None = None,
+):
+    body = ErrorResponse(
+        code=code,
+        message=message,
+        request_id=request.state.request_id,
+        details=details or [],
+    )
+
+    response_headers = dict(headers or {})
+    response_headers["X-Request-ID"] = request.state.request_id
+
+    return JSONResponse(
+        status_code=status_code,
+        content=body.model_dump(mode="json"),
+        headers=response_headers,
+    )
+
+
+@app.exception_handler(StarletteHTTPException)
+async def handle_http_error(
+    request: Request,
+    exc: StarletteHTTPException,
+):
+    if exc.status_code >= 500:
+        return error_response(
+            request,
+            exc.status_code,
+            "INTERNAL_ERROR",
+            "服务内部错误，请稍后重试",
+            headers=exc.headers,
+        )
+
+    messages = {
+        400: "请求内容有误",
+        401: "请先登录",
+        403: "无权访问",
+        404: "请求的资源不存在",
+        405: "请求方法不支持",
+    }
+
+    message = messages.get(
+        exc.status_code,
+        "请求未能完成",
+    )
+
+    # 仅放行当前代码中明确允许公开的业务提示。
+    if exc.status_code == 404 and exc.detail == "账户不存在":
+        message = "账户不存在"
+
+    return error_response(
+        request,
+        exc.status_code,
+        "NOT_FOUND" if exc.status_code == 404 else f"HTTP_{exc.status_code}",
+        message,
+        headers=exc.headers,
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def handle_validation_error(
+    request: Request,
+    exc: RequestValidationError,
+):
+    details = [
+        ErrorItem(
+            field=".".join(str(part) for part in error["loc"]),
+            type=error["type"],
+        )
+        for error in exc.errors()
+    ]
+
+    return error_response(
+        request,
+        422,
+        "VALIDATION_ERROR",
+        "输入格式有误，请检查指定字段",
+        details=details,
+    )
+
+
+@app.exception_handler(Exception)
+async def handle_internal_error(
+    request: Request,
+    exc: Exception,
+):
+    logger.error(
+        "request_id=%s 未处理的内部异常",
+        request.state.request_id,
+        exc_info=(type(exc), exc, exc.__traceback__),
+    )
+
+    return error_response(
+        request,
+        500,
+        "INTERNAL_ERROR",
+        "服务内部错误，请稍后重试",
+    )
+
+
+app.include_router(router)

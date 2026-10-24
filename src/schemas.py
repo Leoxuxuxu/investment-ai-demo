@@ -1,0 +1,65 @@
+from datetime import date as Date
+from decimal import Decimal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class CashflowInput(BaseModel):
+    """定义现金流输入数据及校验规则。"""
+
+    # 拒绝模型中没有定义的额外字段。
+    model_config = ConfigDict(extra="forbid")
+
+    client_id: str = Field(
+        pattern=r"^C[0-9]{2}$",
+        description="大写C加两位数字，例如C01",
+    )
+
+    account_id: str = Field(
+        pattern=r"^A[0-9]{2}$",
+        description="大写A加两位数字，例如A01",
+    )
+
+    date: Date = Field(
+        description="现金流日期，例如2026-07-01",
+    )
+
+    amount: Decimal = Field(
+        allow_inf_nan=False,
+        description="有限金额，允许正数、负数和零",
+    )
+
+
+class HealthResponse(BaseModel):
+    status: str
+
+
+class ClientResponse(BaseModel):
+    client_id: str
+    client_name: str
+
+
+class AccountResponse(BaseModel):
+    account_id: str
+    client_id: str
+    account_name: str
+
+
+class CashflowResponse(BaseModel):
+    client_id: str
+    account_id: str
+    date: Date
+    amount: Decimal
+
+
+class ErrorItem(BaseModel):
+    field: str
+    type: str
+
+
+class ErrorResponse(BaseModel):
+    code: str
+    message: str
+    request_id: str
+    details: list[ErrorItem] = Field(default_factory=list)
+

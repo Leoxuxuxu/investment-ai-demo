@@ -4,8 +4,8 @@ import logging
 import uuid
 import argparse
 
-from cleaning import clean_cashflows
-from data_io import read_records, write_jsonl
+from src.services.cleaning import clean_cashflows
+from src.repositories.data_io import read_records, write_jsonl
 
 def parse_args():
     parser = argparse.ArgumentParser(
