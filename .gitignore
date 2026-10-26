@@ -23,3 +23,6 @@ outputs_check/
 
 # 本地接口验证截图
 docs/screenshots/
+
+# 本地第一周复盘记录
+docs/week01.md
