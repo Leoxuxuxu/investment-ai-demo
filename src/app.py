@@ -111,6 +111,19 @@ async def handle_http_error(
     if exc.status_code == 404 and exc.detail == "账户不存在":
         message = "账户不存在"
 
+    # 上传提示只允许公开固定提示或必需列名，不返回原始异常内容。
+    upload_messages = {
+        400: {"CSV不能为空", "CSV不能有重复列名", "CSV某行字段数量与表头不一致", "CSV必须使用UTF-8编码", "CSV格式无法解析"},
+        413: {"文件不能超过1 MiB"},
+        415: {"仅支持.csv文件", "文件类型不支持"},
+    }
+    if isinstance(exc.detail, str) and exc.detail in upload_messages.get(exc.status_code, set()):
+        message = exc.detail
+    if exc.status_code == 400 and isinstance(exc.detail, str) and exc.detail.startswith("CSV缺少必需列："):
+        columns = exc.detail.removeprefix("CSV缺少必需列：").split(", ")
+        if columns and set(columns) <= {"client_id", "account_id", "date", "amount"}:
+            message = exc.detail
+
     return error_response(
         request,
         exc.status_code,

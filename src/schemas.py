@@ -63,3 +63,26 @@ class ErrorResponse(BaseModel):
     request_id: str
     details: list[ErrorItem] = Field(default_factory=list)
 
+
+
+class UploadRowError(BaseModel):
+    row: int
+    record: dict[str, str]
+    reason: str
+
+
+class UploadResponse(BaseModel):
+    total_rows: int
+    clean_count: int
+    error_count: int
+    clean: list[CashflowResponse]
+    errors: list[UploadRowError]
+
+
+class UploadResponse(BaseModel):
+    batch_id: str
+    total_rows: int
+    clean_count: int
+    error_count: int
+    clean: list[CashflowResponse]
+    errors: list[UploadRowError]
