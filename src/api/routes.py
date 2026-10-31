@@ -23,6 +23,15 @@ from fastapi import Response
 from src.repositories.upload_batches import save_batch, get_batch
 from src.services.reports import build_error_csv
 
+from fastapi import Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from typing import Annotated
+import os
+import jwt
+
+from src.services.auth import authenticate_user, create_access_token
+from src.repositories.auth_users import get_user
+
 router = APIRouter()
 
 
@@ -179,3 +188,56 @@ def download_error_report(batch_id: str):
             "Content-Disposition": f'attachment; filename="{filename}"'
         },
     )
+
+
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/login")
+
+
+@router.post("/login")
+def login(form: Annotated[OAuth2PasswordRequestForm, Depends()]):
+    user = authenticate_user(form.username, form.password)
+
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="用户名或密码错误",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    return {
+        "access_token": create_access_token(user["username"]),
+        "token_type": "bearer",
+    }
+
+
+def get_current_user(token: Annotated[str, Depends(oauth2_scheme)]):
+    secret = os.environ.get("JWT_SECRET")
+    if not secret:
+        raise HTTPException(status_code=500, detail="认证配置缺失")
+
+    try:
+        payload = jwt.decode(token, secret, algorithms=["HS256"])
+        username = payload.get("sub")
+    except jwt.PyJWTError as exc:
+        raise HTTPException(
+            status_code=401,
+            detail="登录凭据无效或已过期",
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from exc
+
+    user = get_user(username) if username else None
+    if user is None:
+        raise HTTPException(
+            status_code=401,
+            detail="登录凭据无效或已过期",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    return {"username": username}
+
+
+@router.get("/auth/me")
+def read_current_user(
+    current_user: Annotated[dict, Depends(get_current_user)],
+):
+    return current_user
