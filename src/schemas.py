@@ -86,3 +86,9 @@ class UploadResponse(BaseModel):
     error_count: int
     clean: list[CashflowResponse]
     errors: list[UploadRowError]
+
+
+class ClientPermissionUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    client_ids: list[str]

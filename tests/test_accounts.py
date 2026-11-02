@@ -28,11 +28,15 @@ def test_missing_account_directly(accounts):
         get_account("A01", accounts)
 
 
-def test_switch_data_source():
+def test_switch_data_source(authenticated_user_a):
     """通过FastAPI依赖覆盖切换数据源，并在结束后恢复。"""
     previous = app.dependency_overrides.copy()
     alternate = {
-        "A88": {"account_id": "A88", "client_id": "C88", "account_name": "替代数据源"}
+        "A88": {
+            "account_id": "A88",
+            "client_id": "C01",
+            "account_name": "替代数据源",
+        }
     }
     try:
         app.dependency_overrides[get_accounts_source] = lambda: alternate

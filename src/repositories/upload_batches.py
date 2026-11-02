@@ -5,10 +5,14 @@ from uuid import uuid4
 _batches = {}
 
 
-def save_batch(result: dict) -> str:
-    """保存一次上传的清洗结果，并返回唯一批次ID。"""
+def save_batch(result: dict, client_id: str) -> str:
     batch_id = uuid4().hex
-    _batches[batch_id] = result
+
+    _batches[batch_id] = {
+        **result,
+        "client_id": client_id,
+    }
+
     return batch_id
 
 

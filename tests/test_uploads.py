@@ -16,9 +16,19 @@ HEADER = b"client_id,account_id,date,amount\n"
     ("bad.csv", HEADER, "image/png", 415),
     ("short.csv", HEADER + b"C01,A01,2026-07-01\n", "text/csv", 400),
 ], ids=["valid", "missing-column", "wrong-extension", "oversize", "empty", "bad-encoding", "bad-mime", "short-row"])
-def test_upload_validation(filename, content, mime, status):
+def test_upload_validation(
+    filename,
+    content,
+    mime,
+    status,
+    authenticated_user_a,
+):
     with TestClient(app) as client:
-        response = client.post("/uploads", files={"file": (filename, content, mime)})
+        response = client.post(
+            "/uploads",
+            data={"client_id": "C01"},
+            files={"file": (filename, content, mime)},
+        )
     assert response.status_code == status
     body = response.json()
     if status == 200:
@@ -30,10 +40,14 @@ def test_upload_validation(filename, content, mime, status):
         assert body["message"] != "请求未能完成"
 
 
-def test_rows_cleaned_and_errors_reported():
+def test_rows_cleaned_and_errors_reported(authenticated_user_a):
     content = HEADER + b"C01,A01,2026-07-01,10\nC01,A01,2026-07-01,10\nC01,A01,bad,20\nC01,A01,2026-07-02,\n"
     with TestClient(app) as client:
-        response = client.post("/uploads", files={"file": ("rows.csv", content, "text/csv")})
+        response = client.post(
+            "/uploads",
+            data={"client_id": "C01"},
+            files={"file": ("rows.csv", content, "text/csv")},
+        )
     assert response.status_code == 200
     body = response.json()
     assert (body["total_rows"], body["clean_count"], body["error_count"]) == (4, 1, 3)

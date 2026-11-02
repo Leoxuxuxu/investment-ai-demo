@@ -13,6 +13,10 @@ TEST_USERS = {
         "username": "user_b",
         "hashed_password": "$argon2id$v=19$m=65536,t=3,p=4$edMXrR1z1taAZyeBJI4l4Q$N5Y6vPlfYNgzpE1ezH2EXZLgHB+4CgL36G/6McJ/Hz0",
     },
+    "admin": {
+        "username": "admin",
+        "hashed_password": "$argon2id$v=19$m=65536,t=3,p=4$Vvxd84p/r8rmn9DjOPWHbw$vXvl9rDtG8Xmd/NOn8yagwaLDYzzNrltKPnFVJeiBPA",
+    },
 }
 
 

@@ -32,6 +32,75 @@ import jwt
 from src.services.auth import authenticate_user, create_access_token
 from src.repositories.auth_users import get_user
 
+from src.services.permissions import (
+    allowed_client_ids,
+    can_access_client,
+)
+
+from src.services.permissions import (
+    USER_PERMISSIONS,
+    KNOWN_CLIENTS,
+)
+
+from src.schemas import ClientPermissionUpdate
+
+
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/login")
+
+
+# 将现有 get_current_user 函数完整移动到这里，
+# 保留其 JWT 验证、用户查找和返回值。
+def get_current_user(token: Annotated[str, Depends(oauth2_scheme)]):
+    secret = os.environ.get("JWT_SECRET")
+    if not secret:
+        raise HTTPException(status_code=500, detail="认证配置缺失")
+
+    try:
+        payload = jwt.decode(token, secret, algorithms=["HS256"])
+        username = payload.get("sub")
+    except jwt.PyJWTError as exc:
+        raise HTTPException(
+            status_code=401,
+            detail="登录凭据无效或已过期",
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from exc
+
+    user = get_user(username) if username else None
+    if user is None:
+        raise HTTPException(
+            status_code=401,
+            detail="登录凭据无效或已过期",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    return {"username": username}
+
+
+def require_admin(
+    current_user: Annotated[dict, Depends(get_current_user)],
+):
+    permission = USER_PERMISSIONS.get(
+        current_user["username"],
+        {},
+    )
+
+    if permission.get("role") != "admin":
+        raise HTTPException(
+            status_code=403,
+            detail="仅管理员可修改客户授权",
+        )
+
+    return current_user
+
+
+def require_client_access(current_user: dict, client_id: str) -> None:
+    if not can_access_client(current_user["username"], client_id):
+        raise HTTPException(
+            status_code=403,
+            detail="无权访问该客户的数据",
+        )
+
+
 router = APIRouter()
 
 
@@ -51,14 +120,18 @@ def read_account(
         Path(pattern=r"^A[0-9]{2}$"),
     ],
     accounts: Annotated[dict, Depends(get_accounts_source)],
+    current_user: Annotated[dict, Depends(get_current_user)],
 ):
     try:
-        return get_account(account_id, accounts)
+        account = get_account(account_id, accounts)
     except AccountNotFoundError as exc:
         raise HTTPException(
             status_code=404,
             detail="账户不存在",
         ) from exc
+
+    require_client_access(current_user, account["client_id"])
+    return account
 
 
 @router.get(
@@ -76,17 +149,20 @@ def health():
     response_model=list[ClientResponse],
     status_code=200,
 )
-def get_clients():
-    """返回模拟客户清单。"""
+def get_clients(
+    current_user: Annotated[dict, Depends(get_current_user)],
+):
+    clients = [
+        {"client_id": "C01", "client_name": "模拟客户一"},
+        {"client_id": "C02", "client_name": "模拟客户二"},
+    ]
+
+    allowed = allowed_client_ids(current_user["username"])
+
     return [
-        {
-            "client_id": "C01",
-            "client_name": "模拟客户一",
-        },
-        {
-            "client_id": "C02",
-            "client_name": "模拟客户二",
-        },
+        client
+        for client in clients
+        if client["client_id"] in allowed
     ]
 
 
@@ -99,14 +175,28 @@ def get_clients():
     500: {"model": ErrorResponse, "description": "服务内部错误"},
     },
 )
-def create_cashflow(cashflow: CashflowInput):
-    """校验并返回数据，暂不创建或保存记录。"""
+def create_cashflow(
+    cashflow: CashflowInput,
+    current_user: Annotated[dict, Depends(get_current_user)],
+    accounts: Annotated[dict, Depends(get_accounts_source)],
+):
+    require_client_access(current_user, cashflow.client_id)
+
+    account = accounts.get(cashflow.account_id)
+    if account is None or account["client_id"] != cashflow.client_id:
+        raise HTTPException(
+            status_code=400,
+            detail="账户与客户不匹配",
+        )
+
     return cashflow
 
 
 
 from src.schemas import UploadResponse
 from src.services.uploads import MAX_UPLOAD_BYTES, UploadValidationError, clean_uploaded_csv
+
+from fastapi import Form
 
 
 @router.post(
@@ -115,9 +205,21 @@ from src.services.uploads import MAX_UPLOAD_BYTES, UploadValidationError, clean_
     status_code=200,
     responses={code: {"model": ErrorResponse} for code in (400, 413, 415, 422, 500)},
 )
-async def upload_cashflows(file: Annotated[UploadFile, File(description="UTF-8 CSV，最大1 MiB")]):
+async def upload_cashflows(
+    file: Annotated[
+        UploadFile,
+        File(description="UTF-8 CSV，最大1 MiB"),
+    ],
+    client_id: Annotated[
+        str,
+        Form(pattern=r"^C[0-9]{2}$"),
+    ],
+    current_user: Annotated[dict, Depends(get_current_user)],
+    accounts: Annotated[dict, Depends(get_accounts_source)],
+):
     """校验上传文件并返回清洗结果，不保存文件或写入数据库。"""
     try:
+        require_client_access(current_user, client_id)
         if not (file.filename or "").lower().endswith(".csv"):
             raise HTTPException(415, "仅支持.csv文件")
         # MIME由客户端提供，只作为辅助检查；仍需解析CSV内容。
@@ -129,8 +231,28 @@ async def upload_cashflows(file: Annotated[UploadFile, File(description="UTF-8 C
         try:
             result = clean_uploaded_csv(content)
 
+            # 正常行和异常行都必须检查，避免异常报告泄露其他客户信息。
+            all_records = [
+                *result["clean"],
+                *(error["record"] for error in result["errors"]),
+            ]
+
+            for record in all_records:
+                if record.get("client_id") != client_id:
+                    raise HTTPException(
+                        status_code=403,
+                        detail="文件包含不属于目标客户的记录",
+                    )
+
+                account = accounts.get(record.get("account_id"))
+                if account is None or account["client_id"] != client_id:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="文件中存在无效账户或客户账户关系不匹配",
+                    )
+
             # 保存该批次的清洗结果，让报告接口可以按ID查到它
-            batch_id = save_batch(result)
+            batch_id = save_batch(result, client_id)
 
             return {
                "batch_id": batch_id,
@@ -154,7 +276,10 @@ async def upload_cashflows(file: Annotated[UploadFile, File(description="UTF-8 C
         500: {"model": ErrorResponse, "description": "报告生成失败"},
     },
 )
-def download_error_report(batch_id: str):
+def download_error_report(
+    batch_id: str,
+    current_user: Annotated[dict, Depends(get_current_user)],
+):
     """按上传批次ID导出异常行CSV。"""
     batch = get_batch(batch_id)
 
@@ -163,6 +288,11 @@ def download_error_report(batch_id: str):
             status_code=404,
             detail="上传批次不存在",
         )
+
+    require_client_access(
+        current_user,
+        batch.get("client_id", ""),
+    )
 
     if batch["error_count"] == 0:
         raise HTTPException(
@@ -190,9 +320,6 @@ def download_error_report(batch_id: str):
     )
 
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/login")
-
-
 @router.post("/login")
 def login(form: Annotated[OAuth2PasswordRequestForm, Depends()]):
     user = authenticate_user(form.username, form.password)
@@ -210,34 +337,59 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()]):
     }
 
 
-def get_current_user(token: Annotated[str, Depends(oauth2_scheme)]):
-    secret = os.environ.get("JWT_SECRET")
-    if not secret:
-        raise HTTPException(status_code=500, detail="认证配置缺失")
-
-    try:
-        payload = jwt.decode(token, secret, algorithms=["HS256"])
-        username = payload.get("sub")
-    except jwt.PyJWTError as exc:
-        raise HTTPException(
-            status_code=401,
-            detail="登录凭据无效或已过期",
-            headers={"WWW-Authenticate": "Bearer"},
-        ) from exc
-
-    user = get_user(username) if username else None
-    if user is None:
-        raise HTTPException(
-            status_code=401,
-            detail="登录凭据无效或已过期",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    return {"username": username}
-
-
 @router.get("/auth/me")
 def read_current_user(
     current_user: Annotated[dict, Depends(get_current_user)],
 ):
     return current_user
+
+
+from fastapi import Query
+from src.repositories.documents import get_documents_source
+from src.services.search import search_documents
+
+
+@router.get("/search")
+def search(
+    q: Annotated[str, Query(min_length=1, max_length=200)],
+    current_user: Annotated[dict, Depends(get_current_user)],
+    documents: Annotated[list[dict], Depends(get_documents_source)],
+):
+    query = q.strip()
+    if not query:
+        raise HTTPException(422, "检索词不能为空")
+
+    allowed = allowed_client_ids(current_user["username"])
+
+    return search_documents(query, documents, allowed)
+
+
+@router.put("/admin/users/{username}/clients")
+def update_client_permissions(
+    username: str,
+    body: ClientPermissionUpdate,
+    admin_user: Annotated[dict, Depends(require_admin)],
+):
+    target = USER_PERMISSIONS.get(username)
+
+    if target is None:
+        raise HTTPException(404, "用户不存在")
+
+    # 此入口只调整普通用户的客户范围。
+    if target["role"] != "analyst":
+        raise HTTPException(400, "此接口只能修改普通用户授权")
+
+    requested = set(body.client_ids)
+
+    if not requested <= KNOWN_CLIENTS:
+        raise HTTPException(422, "包含未知客户ID")
+
+    USER_PERMISSIONS[username] = {
+        **target,
+        "client_ids": requested,
+    }
+
+    return {
+        "username": username,
+        "client_ids": sorted(requested),
+    }

@@ -7,7 +7,7 @@ from src.app import app
 
 
 @pytest.fixture
-def client():
+def client(authenticated_user_a):
     with TestClient(app) as test_client:
         yield test_client
 
