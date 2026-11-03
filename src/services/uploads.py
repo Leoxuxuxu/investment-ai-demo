@@ -2,7 +2,10 @@
 import csv
 import io
 from src.services.cleaning import clean_cashflows
+import json
+import logging
 
+logger = logging.getLogger("investment_api")
 MAX_UPLOAD_BYTES = 1024 * 1024
 REQUIRED_COLUMNS = {"client_id", "account_id", "date", "amount"}
 
@@ -11,7 +14,7 @@ class UploadValidationError(ValueError):
     pass
 
 
-def clean_uploaded_csv(content: bytes):
+def _clean_uploaded_csv(content: bytes):
     if not content:
         raise UploadValidationError("CSV不能为空")
     try:
@@ -35,3 +38,39 @@ def clean_uploaded_csv(content: bytes):
     clean, errors = clean_cashflows(records)
     return {"total_rows": len(records), "clean_count": len(clean),
             "error_count": len(errors), "clean": clean, "errors": errors}
+
+
+def clean_uploaded_csv(
+    content: bytes,
+    request_id: str | None = None,
+):
+    try:
+        result = _clean_uploaded_csv(content)
+    except UploadValidationError as exc:
+        logger.warning(
+            json.dumps(
+                {
+                    "event": "upload_validation_failed",
+                    "request_id": request_id,
+                    "exception_type": type(exc).__name__,
+                    "reason_code": "INVALID_CSV",
+                },
+                ensure_ascii=False,
+            )
+        )
+        raise
+
+    logger.info(
+        json.dumps(
+            {
+                "event": "upload_cleaned",
+                "request_id": request_id,
+                "total_rows": result["total_rows"],
+                "clean_count": result["clean_count"],
+                "error_count": result["error_count"],
+            },
+            ensure_ascii=False,
+        )
+    )
+
+    return result

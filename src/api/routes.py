@@ -44,13 +44,28 @@ from src.services.permissions import (
 
 from src.schemas import ClientPermissionUpdate
 
+from fastapi import Request
+from src.logging_utils import anonymous_ref
+
+from src.schemas import UploadResponse
+from src.services.uploads import MAX_UPLOAD_BYTES, UploadValidationError, clean_uploaded_csv
+
+from fastapi import Form
+
+from fastapi import Query
+from src.repositories.documents import get_documents_source
+from src.services.search import search_documents
+
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/login")
 
 
 # 将现有 get_current_user 函数完整移动到这里，
 # 保留其 JWT 验证、用户查找和返回值。
-def get_current_user(token: Annotated[str, Depends(oauth2_scheme)]):
+def get_current_user(
+    request: Request,
+    token: Annotated[str, Depends(oauth2_scheme)],
+):
     secret = os.environ.get("JWT_SECRET")
     if not secret:
         raise HTTPException(status_code=500, detail="认证配置缺失")
@@ -73,6 +88,8 @@ def get_current_user(token: Annotated[str, Depends(oauth2_scheme)]):
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    request.state.user_ref = anonymous_ref("user", username)
+
     return {"username": username}
 
 
@@ -93,7 +110,16 @@ def require_admin(
     return current_user
 
 
-def require_client_access(current_user: dict, client_id: str) -> None:
+def require_client_access(
+    request: Request,
+    current_user: dict,
+    client_id: str,
+) -> None:
+    request.state.client_ref = anonymous_ref(
+        "client",
+        client_id,
+    )
+
     if not can_access_client(current_user["username"], client_id):
         raise HTTPException(
             status_code=403,
@@ -121,6 +147,7 @@ def read_account(
     ],
     accounts: Annotated[dict, Depends(get_accounts_source)],
     current_user: Annotated[dict, Depends(get_current_user)],
+    request: Request,
 ):
     try:
         account = get_account(account_id, accounts)
@@ -130,7 +157,10 @@ def read_account(
             detail="账户不存在",
         ) from exc
 
-    require_client_access(current_user, account["client_id"])
+    require_client_access(
+        request, current_user, account["client_id"]
+    )
+
     return account
 
 
@@ -179,8 +209,11 @@ def create_cashflow(
     cashflow: CashflowInput,
     current_user: Annotated[dict, Depends(get_current_user)],
     accounts: Annotated[dict, Depends(get_accounts_source)],
+    request: Request,
 ):
-    require_client_access(current_user, cashflow.client_id)
+    require_client_access(
+        request, current_user, cashflow.client_id
+    )
 
     account = accounts.get(cashflow.account_id)
     if account is None or account["client_id"] != cashflow.client_id:
@@ -192,13 +225,6 @@ def create_cashflow(
     return cashflow
 
 
-
-from src.schemas import UploadResponse
-from src.services.uploads import MAX_UPLOAD_BYTES, UploadValidationError, clean_uploaded_csv
-
-from fastapi import Form
-
-
 @router.post(
     "/uploads",
     response_model=UploadResponse,
@@ -206,6 +232,7 @@ from fastapi import Form
     responses={code: {"model": ErrorResponse} for code in (400, 413, 415, 422, 500)},
 )
 async def upload_cashflows(
+    request: Request,
     file: Annotated[
         UploadFile,
         File(description="UTF-8 CSV，最大1 MiB"),
@@ -219,7 +246,9 @@ async def upload_cashflows(
 ):
     """校验上传文件并返回清洗结果，不保存文件或写入数据库。"""
     try:
-        require_client_access(current_user, client_id)
+        require_client_access(
+            request, current_user, client_id
+        )
         if not (file.filename or "").lower().endswith(".csv"):
             raise HTTPException(415, "仅支持.csv文件")
         # MIME由客户端提供，只作为辅助检查；仍需解析CSV内容。
@@ -229,7 +258,10 @@ async def upload_cashflows(
         if len(content) > MAX_UPLOAD_BYTES:
             raise HTTPException(413, "文件不能超过1 MiB")
         try:
-            result = clean_uploaded_csv(content)
+            result = clean_uploaded_csv(
+                content,
+                request_id=request.state.request_id,
+            )
 
             # 正常行和异常行都必须检查，避免异常报告泄露其他客户信息。
             all_records = [
@@ -279,6 +311,7 @@ async def upload_cashflows(
 def download_error_report(
     batch_id: str,
     current_user: Annotated[dict, Depends(get_current_user)],
+    request: Request,
 ):
     """按上传批次ID导出异常行CSV。"""
     batch = get_batch(batch_id)
@@ -290,8 +323,7 @@ def download_error_report(
         )
 
     require_client_access(
-        current_user,
-        batch.get("client_id", ""),
+        request, current_user, batch.get("client_id", "")
     )
 
     if batch["error_count"] == 0:
@@ -321,15 +353,23 @@ def download_error_report(
 
 
 @router.post("/login")
-def login(form: Annotated[OAuth2PasswordRequestForm, Depends()]):
+def login(
+    request: Request,
+    form: Annotated[OAuth2PasswordRequestForm, Depends()],
+):
     user = authenticate_user(form.username, form.password)
 
     if user is None:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
+            status_code=401,
             detail="用户名或密码错误",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    request.state.user_ref = anonymous_ref(
+        "user",
+        user["username"],
+    )
 
     return {
         "access_token": create_access_token(user["username"]),
@@ -342,11 +382,6 @@ def read_current_user(
     current_user: Annotated[dict, Depends(get_current_user)],
 ):
     return current_user
-
-
-from fastapi import Query
-from src.repositories.documents import get_documents_source
-from src.services.search import search_documents
 
 
 @router.get("/search")
