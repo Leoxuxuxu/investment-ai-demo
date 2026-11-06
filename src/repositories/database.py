@@ -1,3 +1,5 @@
+import os
+
 from pathlib import Path
 
 from sqlalchemy import (
@@ -22,19 +24,28 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 DATABASE_PATH = PROJECT_ROOT / "outputs" / "investment.db"
 
+# 设置了DATABASE_URL就使用它，否则继续使用原来的SQLite。
+DATABASE_URL = os.environ.get(
+    "DATABASE_URL",
+    f"sqlite:///{DATABASE_PATH.as_posix()}",
+)
+
 engine = create_engine(
-    f"sqlite:///{DATABASE_PATH.as_posix()}"
+    DATABASE_URL,
+    pool_pre_ping=True,
 )
 
 
-# SQLite需要显式开启外键检查。
-@event.listens_for(engine, "connect")
-def enable_foreign_keys(dbapi_connection, connection_record):
-    cursor = dbapi_connection.cursor()
-    try:
-        cursor.execute("PRAGMA foreign_keys=ON")
-    finally:
-        cursor.close()
+# PRAGMA是SQLite专用指令，不能发送给PostgreSQL。
+if engine.dialect.name == "sqlite":
+
+    @event.listens_for(engine, "connect")
+    def enable_foreign_keys(dbapi_connection, connection_record):
+        cursor = dbapi_connection.cursor()
+        try:
+            cursor.execute("PRAGMA foreign_keys=ON")
+        finally:
+            cursor.close()
 
 
 class Base(DeclarativeBase):
@@ -99,7 +110,9 @@ class Document(Base):
 
 
 def create_tables():
-    DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    if engine.dialect.name == "sqlite":
+        DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
+
     Base.metadata.create_all(engine)
 
 
@@ -176,7 +189,10 @@ def main():
     create_tables()
     insert_sample_data()
     show_counts()
-    print(f"数据库位置：{DATABASE_PATH}")
+    print(f"数据库类型：{engine.dialect.name}")
+
+    if engine.dialect.name == "sqlite":
+        print(f"数据库位置：{DATABASE_PATH}")
 
 
 if __name__ == "__main__":

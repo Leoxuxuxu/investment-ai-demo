@@ -35,3 +35,4 @@ websockets==17.3
 python-multipart==0.0.32
 pwdlib[argon2]==0.3.1
 PyJWT==2.15.1
+psycopg[binary]>=3.2,<4
