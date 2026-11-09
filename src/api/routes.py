@@ -428,3 +428,9 @@ def update_client_permissions(
         "username": username,
         "client_ids": sorted(requested),
     }
+
+
+@router.get("/version", tags=["system"])
+def get_version() -> dict[str, str]:
+    """返回应用版本，不包含配置或密钥。"""
+    return {"version": "v2"}
