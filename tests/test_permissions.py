@@ -1,6 +1,12 @@
 from copy import deepcopy
-
+from urllib import response
 import pytest
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from src.repositories.upload_batches import UploadBatch
+
 from fastapi.testclient import TestClient
 
 from src.app import app
@@ -16,8 +22,6 @@ def client_as(monkeypatch):
     original_permissions = deepcopy(USER_PERMISSIONS)
     original_overrides = app.dependency_overrides.copy()
 
-    # 每个测试使用独立的批次存储。
-    monkeypatch.setattr(upload_batches, "_batches", {})
 
     def set_user(username):
         app.dependency_overrides[get_current_user] = (
@@ -101,7 +105,9 @@ def test_user_a_cannot_change_permissions(client_as):
     assert client.get("/accounts/A02").status_code == 403
 
 
-def test_user_a_cannot_upload_to_c02(client_as):
+def test_user_a_cannot_upload_to_c02(
+    client_as, isolated_batch_db
+):
     """不能直接指定其他客户作为上传目标。"""
     client = client_as("user_a")
 
@@ -121,10 +127,18 @@ def test_user_a_cannot_upload_to_c02(client_as):
     )
 
     assert response.status_code == 403
-    assert upload_batches._batches == {}
+
+    with Session(isolated_batch_db) as session:
+        batch_count = session.scalar(
+            select(func.count()).select_from(UploadBatch)
+        )
+
+    assert batch_count == 0
 
 
-def test_user_a_cannot_hide_c02_in_c01_upload(client_as):
+def test_user_a_cannot_hide_c02_in_c01_upload(
+    client_as, isolated_batch_db
+):
     """表单填写C01也不能夹带C02；异常行同样需要检查。"""
     client = client_as("user_a")
 
@@ -145,7 +159,13 @@ def test_user_a_cannot_hide_c02_in_c01_upload(client_as):
     )
 
     assert response.status_code == 403
-    assert upload_batches._batches == {}
+
+    with Session(isolated_batch_db) as session:
+        batch_count = session.scalar(
+            select(func.count()).select_from(UploadBatch)
+        )
+
+    assert batch_count == 0
 
 
 def test_user_a_search_does_not_leak_c02(client_as):

@@ -1,7 +1,10 @@
 from typing import Annotated
 from unittest import result
-
-from fastapi import APIRouter, Depends, HTTPException, Path, File, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Path, File, UploadFile, Response, status, Request, Form, Query
+from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from typing import Annotated
+import os
+import jwt
 
 from src.schemas import (
     HealthResponse,
@@ -15,44 +18,21 @@ from src.services.accounts import (
     AccountNotFoundError,
     get_account,
 )
-
 from src.repositories.accounts import get_accounts_source
-
-from fastapi import Response
-
-from src.repositories.upload_batches import save_batch, get_batch
+from src.repositories.upload_batches import save_batch, get_batch, DuplicateBatchError
 from src.services.reports import build_error_csv
-
-from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
-from typing import Annotated
-import os
-import jwt
-
 from src.services.auth import authenticate_user, create_access_token
 from src.repositories.auth_users import get_user
-
 from src.services.permissions import (
     allowed_client_ids,
     can_access_client,
-)
-
-from src.services.permissions import (
     USER_PERMISSIONS,
     KNOWN_CLIENTS,
 )
-
 from src.schemas import ClientPermissionUpdate
-
-from fastapi import Request
 from src.logging_utils import anonymous_ref
-
 from src.schemas import UploadResponse
 from src.services.uploads import MAX_UPLOAD_BYTES, UploadValidationError, clean_uploaded_csv
-
-from fastapi import Form
-
-from fastapi import Query
 from src.repositories.documents import get_documents_source
 from src.services.search import search_documents
 
@@ -229,7 +209,7 @@ def create_cashflow(
     "/uploads",
     response_model=UploadResponse,
     status_code=200,
-    responses={code: {"model": ErrorResponse} for code in (400, 413, 415, 422, 500)},
+    responses={code: {"model": ErrorResponse} for code in (400, 403, 409, 413, 415, 422, 500)},
 )
 async def upload_cashflows(
     request: Request,
@@ -284,7 +264,13 @@ async def upload_cashflows(
                     )
 
             # 保存该批次的清洗结果，让报告接口可以按ID查到它
-            batch_id = save_batch(result, client_id)
+            try:
+                batch_id = save_batch(result, client_id)
+            except DuplicateBatchError as exc:
+                raise HTTPException(
+                    status_code=409,
+                    detail="该批次已导入，请勿重复提交",
+                ) from exc
 
             return {
                "batch_id": batch_id,
