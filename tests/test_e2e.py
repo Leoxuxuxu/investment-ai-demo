@@ -100,7 +100,11 @@ def test_upload_database_permissions_and_report(
         assert batch_id in report.headers["content-disposition"]
 
         text = report.content.decode("utf-8-sig")
-        rows = list(csv.DictReader(io.StringIO(text)))
+        reader = csv.DictReader(io.StringIO(text))
+        assert reader.fieldnames == [
+            "row", "client_id", "account_id", "date", "amount", "reason"
+        ]
+        rows = list(reader)
 
         assert len(rows) == 2
         assert [

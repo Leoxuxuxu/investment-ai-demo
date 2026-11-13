@@ -330,7 +330,7 @@ def download_error_report(
     filename = f"errors-{batch_id}.csv"
 
     return Response(
-        content="\\ufeff" + csv_text,
+        content="\ufeff" + csv_text,
         media_type="text/csv; charset=utf-8",
         headers={
             "Content-Disposition": f'attachment; filename="{filename}"'
