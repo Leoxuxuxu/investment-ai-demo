@@ -1,0 +1,37 @@
+{
+  "output_path": "outputs/document_demo/parsed_documents.json",
+  "documents": [
+    {
+      "document_id": "DOC01",
+      "path": "data/document_demo/text_report.pdf",
+      "kind": "text_pdf",
+      "table_names": {}
+    },
+    {
+      "document_id": "DOC02",
+      "path": "data/document_demo/scanned_report.pdf",
+      "kind": "scanned_pdf",
+      "table_names": {}
+    },
+    {
+      "document_id": "DOC03",
+      "path": "data/document_demo/table_report.pdf",
+      "kind": "table_pdf",
+      "table_names": {
+        "1:1": "Synthetic Cashflows"
+      }
+    },
+    {
+      "document_id": "DOC04",
+      "path": "data/document_demo/blank_report.pdf",
+      "kind": "blank_pdf",
+      "table_names": {}
+    },
+    {
+      "document_id": "DOC05",
+      "path": "data/document_demo/broken_report.pdf",
+      "kind": "invalid_pdf",
+      "table_names": {}
+    }
+  ]
+}
