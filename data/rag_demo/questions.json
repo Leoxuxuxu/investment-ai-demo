@@ -1,0 +1,32 @@
+[
+  {
+    "question_id": "Q01",
+    "question": "C01 A01 2026-07-01 的申购金额是多少？",
+    "expected_source_ids": ["S01"],
+    "expected_evidence": "C01客户A01账户于2026-07-01发生申购，金额100.50元。"
+  },
+  {
+    "question_id": "Q02",
+    "question": "C01 A01 金额为空时，应如何处理？",
+    "expected_source_ids": ["S03"],
+    "expected_evidence": "应记录异常并要求核实，不得自动改成零。"
+  },
+  {
+    "question_id": "Q03",
+    "question": "C02 A02 2026-07-02 的赎回现金流是多少？",
+    "expected_source_ids": ["S07"],
+    "expected_evidence": "现金流金额-50.00元，负数表示资金流出。"
+  },
+  {
+    "question_id": "Q04",
+    "question": "C02 A02 2026-07-31 的期末市值是多少？",
+    "expected_source_ids": ["S09"],
+    "expected_evidence": "期末市值为2150.00元，该金额属于市值，不是现金流。"
+  },
+  {
+    "question_id": "Q05",
+    "question": "C01 A01 2026-08-01 的申购金额是多少？",
+    "expected_source_ids": ["S10"],
+    "expected_evidence": "C01客户A01账户于2026-08-01发生申购，金额150.00元。"
+  }
+]

@@ -1,0 +1,7 @@
+{
+  "documents_path": "data/rag_demo/documents.json",
+  "questions_path": "data/rag_demo/questions.json",
+  "output_path": "outputs/rag_demo/baseline_results.json",
+  "top_k": 3,
+  "method": "keyword_overlap_v1"
+}
