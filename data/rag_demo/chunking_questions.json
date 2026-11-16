@@ -1,0 +1,37 @@
+[
+  {
+    "question_id": "CQ01",
+    "question": "C01金额为空时应该如何处理？",
+    "client_id": "C01",
+    "source_id": "RULESRC01",
+    "expected_evidence": "金额为空时记录异常，不得自动改成零。"
+  },
+  {
+    "question_id": "CQ02",
+    "question": "C01的负金额可以直接拒绝吗？",
+    "client_id": "C01",
+    "source_id": "RULESRC01",
+    "expected_evidence": "负现金流可能表示资金流出，不得仅因金额小于零而拒绝。"
+  },
+  {
+    "question_id": "CQ03",
+    "question": "C02金额为空时应该如何处理？",
+    "client_id": "C02",
+    "source_id": "RULESRC02",
+    "expected_evidence": "金额为空时暂停该条记录入库，并联系数据提供方核实。"
+  },
+  {
+    "question_id": "CQ04",
+    "question": "C02的市值与现金流应该如何保存？",
+    "client_id": "C02",
+    "source_id": "RULESRC02",
+    "expected_evidence": "期末市值与期间现金流应分别保存，不得混用。"
+  },
+  {
+    "question_id": "CQ05",
+    "question": "C01上传包含无权访问客户记录时应如何处理？",
+    "client_id": "C01",
+    "source_id": "RULESRC01",
+    "expected_evidence": "含无权访问客户记录的上传必须整批拒绝，不保存批次。"
+  }
+]
