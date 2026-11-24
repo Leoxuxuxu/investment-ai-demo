@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from src.practice_vector_retrieval import build_index, search_vectors
+from src.services.permissions import can_access_client
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -69,6 +70,27 @@ def fuse(keyword_hits, vector_hits):
     )
 
 
+def retrieve_for_user(chunks, index, question, user_id, client_id):
+    """先核对用户权限，再在本次指定客户范围内执行两路检索。"""
+    if not can_access_client(user_id, client_id):
+        return {
+            "retrieval_status": "forbidden",
+            "keyword_hits": [], "vector_status": "not_run",
+            "vector_hits": [], "fused_hits": [],
+        }
+
+    scope = {client_id}
+    keyword_hits = keyword_search(chunks, question, scope)
+    vector = search_vectors(index, question, allowed_client_ids=scope, top_k=TOP_K)
+    return {
+        "retrieval_status": "searched",
+        "keyword_hits": keyword_hits,
+        "vector_status": vector["status"],
+        "vector_hits": vector["results"],
+        "fused_hits": fuse(keyword_hits, vector["results"]),
+    }
+
+
 def main():
     chunks = json.loads(CHUNKS.read_text(encoding="utf-8"))
     index = build_index(chunks)
@@ -81,7 +103,11 @@ def main():
 
     records = []
     for q in questions:
-        allowed = {q["client_id"]}
+        result = retrieve_for_user(chunks, index, q["question"], q["user_id"], q["client_id"])
+        if result["retrieval_status"] == "forbidden":
+            records.append({**q, "gold_evidence": [], **result})
+            print(f"{q['id']} | forbidden")
+            continue
         gold = [
             chunk for chunk in chunks
             if chunk["client_id"] == q["client_id"]
@@ -90,23 +116,14 @@ def main():
         if q["gold_rule"] and len(gold) != 1:
             raise ValueError(f"{q['id']} 的标准证据无法唯一定位")
 
-        keyword_hits = keyword_search(chunks, q["question"], allowed)
-        vector = search_vectors(
-            index, q["question"], allowed_client_ids=allowed, top_k=TOP_K
-        )
-        fused = fuse(keyword_hits, vector["results"])
-
         records.append({
             **q,
             "gold_evidence": gold,
-            "keyword_hits": keyword_hits,
-            "vector_status": vector["status"],
-            "vector_hits": vector["results"],
-            "fused_hits": fused,
+            **result,
         })
         print(
-            f"{q['id']} | 关键词 {len(keyword_hits)} | "
-            f"向量 {len(vector['results'])} | 融合去重后 {len(fused)}"
+            f"{q['id']} | 关键词 {len(result['keyword_hits'])} | "
+            f"向量 {len(result['vector_hits'])} | 融合去重后 {len(result['fused_hits'])}"
         )
 
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
