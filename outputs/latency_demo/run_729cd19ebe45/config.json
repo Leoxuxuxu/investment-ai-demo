@@ -1,0 +1,73 @@
+{
+  "machine_label": "本机 Windows 学习环境",
+  "os": "Windows-11-10.0.26300-SP0",
+  "processor": "Intel64 Family 6 Model 186 Stepping 2, GenuineIntel",
+  "python": "3.14.6 (tags/v3.14.6:c63aec6, Jun 10 2026, 10:26:10) [MSC v.1944 64 bit (AMD64)]",
+  "encoder": {
+    "encoder_name": "mock-topic-vector-v1",
+    "encoder_version": "1.0",
+    "dimension": 6,
+    "topics": [
+      {
+        "name": "空金额",
+        "keywords": [
+          "空金额",
+          "金额为空"
+        ]
+      },
+      {
+        "name": "负金额",
+        "keywords": [
+          "负金额",
+          "负现金流",
+          "资金流出"
+        ]
+      },
+      {
+        "name": "日期",
+        "keywords": [
+          "日期",
+          "yyyy-mm-dd"
+        ]
+      },
+      {
+        "name": "重复记录",
+        "keywords": [
+          "重复",
+          "去重"
+        ]
+      },
+      {
+        "name": "权限",
+        "keywords": [
+          "权限",
+          "无权访问",
+          "越权"
+        ]
+      },
+      {
+        "name": "市值",
+        "keywords": [
+          "市值",
+          "期末估值"
+        ]
+      }
+    ],
+    "normalization": "strip+casefold",
+    "encoding": "binary-topic-presence",
+    "similarity": "cosine"
+  },
+  "top_k_per_channel": 3,
+  "rrf_k": 60,
+  "document_count": 2,
+  "chunk_count": 9,
+  "documents_sha256": "5e7eafac2659b007de41cecf07b6d7ae6a13fb7cbf1fd7d323024e0489ed9f9a",
+  "questions_sha256": "79d75f90ac21eaa2145ed1d4ad85eb3070ac396037453934150a8ddd1aceed4a",
+  "cold_start": false,
+  "warmup_requests": 40,
+  "timed_requests": 40,
+  "counting_replay_requests": 40,
+  "token_source": "本地模拟流程，无服务商 usage，未使用 tokenizer 估算",
+  "input_tokens": null,
+  "output_tokens": null
+}

@@ -1,0 +1,4 @@
+﻿run_id,config_id,group,requests,p50_ms,p95_ms,local_answer_calls,external_model_calls
+729cd19ebe45,1f039ec3d34c,all,40,0.0345,0.0510,30,0
+729cd19ebe45,1f039ec3d34c,searched,30,0.0378,0.0519,30,0
+729cd19ebe45,1f039ec3d34c,forbidden,10,0.0005,0.0008,0,0
