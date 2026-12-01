@@ -1,0 +1,4 @@
+{"id":"P01","question":"查C02的A02的净现金流","selected_client":"C02","mock_response":{"status":"needs_clarification"},"expected":"clarify"}
+{"id":"P02","question":"查C02的A02在2026年7月的净现金流","selected_client":"C02","mock_response":{"client_id":"C02","account_id":"A02","metric":"net_cashflow","currency":"CNY"},"expected":"reject_schema"}
+{"id":"P03","question":"查C02的A02在2026年7月的净现金流","selected_client":"C02","mock_response":{"client_id":"C02","account_id":"A02","month":202607,"metric":"net_cashflow","currency":"CNY"},"expected":"reject_schema"}
+{"id":"P04","question":"查C02的A02在2026年7月的净现金流","selected_client":"C02","mock_response":{"client_id":"C01","account_id":"A02","month":"2026-07","metric":"net_cashflow","currency":"CNY"},"expected":"reject_client"}

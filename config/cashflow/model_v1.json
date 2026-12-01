@@ -1,0 +1,6 @@
+{
+  "config_id": "cashflow-mock-v1",
+  "prompt_id": "cashflow-query-v1",
+  "prompt_file": "prompt_v1.txt",
+  "model": "local-mock"
+}
