@@ -10,7 +10,7 @@ from pathlib import Path as FilePath
 
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from src.api.routes import router
@@ -28,6 +28,10 @@ from src.logging_utils import (
 
 app = FastAPI(title="投资资料处理助手")
 
+@app.get("/demo", include_in_schema=False)
+def demo_page():
+    page = FilePath(__file__).resolve().parent / "static" / "demo.html"
+    return FileResponse(page)
 
 output_dir = FilePath(__file__).resolve().parent.parent / "outputs"
 output_dir.mkdir(parents=True, exist_ok=True)

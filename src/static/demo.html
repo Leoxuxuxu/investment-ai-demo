@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>现金流与规则查询</title>
+  <style>
+    body { max-width: 850px; margin: 30px auto; padding: 0 16px; font: 16px/1.6 sans-serif; }
+    main { display: grid; gap: 16px; margin-top: 16px; }
+    section { border: 1px solid #ccc; border-radius: 8px; padding: 16px; }
+    h2 { margin: 0 0 10px; font-size: 18px; }
+    input, button { font: inherit; margin: 4px 0; }
+    #errors { color: #a32020; }
+    @media (min-width: 700px) {
+      main { grid-template-columns: 1fr 1fr; }
+      .wide { grid-column: 1 / -1; }
+    #sources a { display: inline-block; margin: 0 12px 8px 0; }
+    #sourceDocuments article { padding: 8px 12px; margin-top: 8px; }
+    #sourceDocuments article:target { outline: 2px solid #2457a6; }
+    }
+  </style>
+</head>
+<body>
+  <h1>现金流与规则查询</h1>
+  <label>测试令牌 <input id="token" type="password" autocomplete="off"></label>
+
+  <main>
+    <section>
+      <h2>上传现金流</h2>
+      <form id="uploadForm">
+        <label>客户 ID <input name="client_id" value="C01" required></label><br>
+        <label>CSV 文件 <input name="file" type="file" accept=".csv" required></label><br>
+        <button>上传</button>
+      </form>
+      <p id="uploadResult" aria-live="polite"></p>
+    </section>
+
+    <section>
+      <h2>输入问题或关键词</h2>
+      <form id="searchForm">
+        <label>关键词 <input name="q" placeholder="例如：现金流" required></label>
+        <button>检索规则</button>
+      </form>
+      <p id="searchStatus" role="status"></p>
+    </section>
+
+    <section class="wide">
+      <h2>查看引用</h2>
+      <div id="sources"></div>
+      <div id="sourceDocuments"></div>
+    </section>
+
+    <section class="wide">
+      <h2>错误提示</h2>
+      <div id="errors" role="alert"></div>
+    </section>
+  </main>
+
+  <script>
+    const el = id => document.getElementById(id);
+
+    async function callApi(path, options = {}) {
+      const token = el("token").value.trim();
+      const response = await fetch(path, {
+        ...options,
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        const guidance = {
+          401: "登录凭据缺失、无效或已过期。请重新登录，填入新的测试令牌后重试。",
+          403: "当前用户没有执行此操作的权限。请核对客户 ID 和文件内记录的客户归属。"
+        };
+        const message = guidance[response.status] || data.message || response.statusText;
+        const requestId = data.request_id || response.headers.get("x-request-id");
+        throw new Error(
+          `HTTP ${response.status} · ${message}` +
+          (requestId ? ` · 请求 ID ${requestId}` : "")
+        );
+      }
+      return data;
+    }
+
+    async function runAction(statusId, loadingText, action) {
+      const status = el(statusId);
+      const buttons = document.querySelectorAll("form button");
+      buttons.forEach(button => { button.disabled = true; });
+      el("errors").textContent = "";
+      status.textContent = loadingText;
+
+      try {
+        status.textContent = await action();
+      } catch (error) {
+        status.textContent = "操作失败，详见错误提示。";
+        el("errors").textContent = error.message;
+      } finally {
+        buttons.forEach(button => { button.disabled = false; });
+      }
+    }
+
+    function showSources(docs) {
+      for (const doc of docs) {
+        const targetId = `source-${doc.document_id}`;
+
+        const link = document.createElement("a");
+        link.href = `#${targetId}`;
+        link.textContent = `查看 ${doc.document_id} 原文`;
+        el("sources").append(link);
+
+        const article = document.createElement("article");
+        article.id = targetId;
+
+        const heading = document.createElement("h3");
+        heading.textContent = `${doc.document_id} · ${doc.client_id}`;
+
+        const text = document.createElement("p");
+        text.textContent = doc.text;
+
+        article.append(heading, text);
+        el("sourceDocuments").append(article);
+      }
+    }
+
+    el("uploadForm").onsubmit = async event => {
+      event.preventDefault();
+      const body = new FormData(event.currentTarget);
+
+      await runAction("uploadResult", "正在上传并校验 CSV…", async () => {
+        const data = await callApi("/uploads", { method: "POST", body });
+        return `上传成功 · 批次 ${data.batch_id} · 正常 ${data.clean_count} 行 · 异常 ${data.error_count} 行`;
+      });
+    };
+
+    el("searchForm").onsubmit = async event => {
+      event.preventDefault();
+      const q = new FormData(event.currentTarget).get("q").trim();
+
+      // 每次检索都先清掉旧引用，避免失败后仍显示上一次的证据。
+      el("sources").replaceChildren();
+      el("sourceDocuments").replaceChildren();
+
+      await runAction("searchStatus", "正在检索规则…", async () => {
+        const docs = await callApi("/search?" + new URLSearchParams({ q }));
+        showSources(docs);
+        return docs.length
+          ? `检索成功 · 找到 ${docs.length} 份文档，点击下方引用查看原文。`
+          : "检索完成 · 未找到匹配规则。";
+      });
+    };
+  </script>
+</body>
+</html>
