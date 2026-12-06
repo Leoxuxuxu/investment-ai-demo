@@ -54,6 +54,19 @@
       <h2>错误提示</h2>
       <div id="errors" role="alert"></div>
     </section>
+    <section class="wide">
+      <h2>流式输出</h2>
+      <label>演示场景
+        <select id="streamMode">
+          <option value="normal">正常完成</option>
+          <option value="timeout">第二段超时</option>
+          <option value="error">第二段生成失败</option>
+        </select>
+      </label>
+      <button id="startStream" type="button">开始流式演示</button>
+      <ol id="streamLines"></ol>
+      <p id="streamStatus" role="status"></p>
+    </section>
   </main>
 
   <script>
@@ -148,6 +161,50 @@
           : "检索完成 · 未找到匹配规则。";
       });
     };
+
+    el("startStream").onclick = () => {
+      const button = el("startStream");
+      const lines = el("streamLines");
+      const status = el("streamStatus");
+
+      button.disabled = true;
+      lines.replaceChildren();
+      status.textContent = "正在连接…";
+
+      const params = new URLSearchParams({ mode: el("streamMode").value });
+      const stream = new EventSource(`/demo/stream?${params}`);
+
+      stream.addEventListener("chunk", event => {
+        const payload = JSON.parse(event.data);
+        const item = document.createElement("li");
+        item.textContent = payload.text;
+        lines.append(item);
+        status.textContent = `接收中，已收到 ${lines.children.length} 条`;
+      });
+
+      stream.addEventListener("done", event => {
+        stream.close();
+        button.disabled = false;
+        status.textContent = `已完成（${event.data} 条）`;
+      });
+
+      stream.addEventListener("stream_error", event => {
+        stream.close();
+        button.disabled = false;
+
+        const { code } = JSON.parse(event.data);
+        const reason = code === "TIMEOUT" ? "等待下一段超时" : "生成失败";
+        status.textContent =
+          `${reason}。已收到 ${lines.children.length} 条，仅为部分结果。`;
+      });
+
+      stream.onerror = () => {
+        stream.close();
+        button.disabled = false;
+        status.textContent =
+          `连接中断。已收到 ${lines.children.length} 条，未收到结束标记。`;
+      };
+      };
   </script>
 </body>
 </html>

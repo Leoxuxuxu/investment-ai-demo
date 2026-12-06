@@ -1,10 +1,15 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from unittest import result
 from fastapi import APIRouter, Depends, HTTPException, Path, File, UploadFile, Response, status, Request, Form, Query
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
-from typing import Annotated
+from fastapi.responses import StreamingResponse
 import os
 import jwt
+import json
+import asyncio
+import logging
+from contextlib import aclosing
+from uuid import uuid4
 
 from src.schemas import (
     HealthResponse,
@@ -35,6 +40,7 @@ from src.schemas import UploadResponse
 from src.services.uploads import MAX_UPLOAD_BYTES, UploadValidationError, clean_uploaded_csv
 from src.repositories.documents import get_documents_source
 from src.services.search import search_documents
+from src.practice_sse import mock_fragments
 
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/login")
@@ -420,3 +426,45 @@ def update_client_permissions(
 def get_version() -> dict[str, str]:
     """返回应用版本，不包含配置或密钥。"""
     return {"version": "v2"}
+
+
+@router.get("/demo/stream")
+async def stream_demo(mode: Literal["normal", "timeout", "error"] = "normal"):
+    stream_id = uuid4().hex[:12]
+    logger = logging.getLogger("uvicorn.error")
+
+    async def events():
+        count = 0
+        outcome = "interrupted"
+        logger.info("stream_open id=%s mode=%s", stream_id, mode)
+
+        try:
+            async with aclosing(mock_fragments(mode)) as source:
+                while True:
+                    try:
+                        text = await asyncio.wait_for(anext(source), timeout=2)
+                    except StopAsyncIteration:
+                        break
+
+                    count += 1
+                    payload = json.dumps({"text": text}, ensure_ascii=False)
+                    yield f"event: chunk\ndata: {payload}\n\n"
+
+        except TimeoutError:
+            outcome = "timeout"
+            yield 'event: stream_error\ndata: {"code":"TIMEOUT"}\n\n'
+        except RuntimeError:
+            outcome = "error"
+            logger.exception("stream_generation_failed id=%s", stream_id)
+            yield 'event: stream_error\ndata: {"code":"GENERATION_FAILED"}\n\n'
+        else:
+            outcome = "done"
+            yield f"event: done\ndata: {count}\n\n"
+        finally:
+            logger.info("stream_closed id=%s outcome=%s", stream_id, outcome)
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache"},
+    )
