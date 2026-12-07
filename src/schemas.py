@@ -1,6 +1,6 @@
 from datetime import date as Date
 from decimal import Decimal
-
+from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -92,3 +92,12 @@ class ClientPermissionUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     client_ids: list[str]
+
+
+class FeedbackInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    source_request_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    rating: int = Field(ge=1, le=5, strict=True)
+    category: Literal["helpful", "irrelevant", "missing_evidence", "other"]
+    description: str = Field(min_length=1, max_length=300)

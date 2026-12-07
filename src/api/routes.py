@@ -34,13 +34,13 @@ from src.services.permissions import (
     USER_PERMISSIONS,
     KNOWN_CLIENTS,
 )
-from src.schemas import ClientPermissionUpdate
+from src.schemas import ClientPermissionUpdate, UploadResponse, FeedbackInput
 from src.logging_utils import anonymous_ref
-from src.schemas import UploadResponse
 from src.services.uploads import MAX_UPLOAD_BYTES, UploadValidationError, clean_uploaded_csv
 from src.repositories.documents import get_documents_source
 from src.services.search import search_documents
 from src.practice_sse import mock_fragments
+from src.repositories.feedback import save_feedback, save_retrieval
 
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/login")
@@ -381,6 +381,7 @@ def search(
     q: Annotated[str, Query(min_length=1, max_length=200)],
     current_user: Annotated[dict, Depends(get_current_user)],
     documents: Annotated[list[dict], Depends(get_documents_source)],
+    request: Request,
 ):
     query = q.strip()
     if not query:
@@ -388,7 +389,13 @@ def search(
 
     allowed = allowed_client_ids(current_user["username"])
 
-    return search_documents(query, documents, allowed)
+    documents_found = search_documents(query, documents, allowed)
+    save_retrieval(
+        request.state.request_id,
+        current_user["username"],
+        documents_found,
+    )
+    return documents_found
 
 
 @router.put("/admin/users/{username}/clients")
@@ -468,3 +475,20 @@ async def stream_demo(mode: Literal["normal", "timeout", "error"] = "normal"):
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache"},
     )
+
+
+@router.post("/feedback", status_code=201)
+def submit_feedback(
+    body: FeedbackInput,
+    current_user: Annotated[dict, Depends(get_current_user)],
+):
+    result = save_feedback(
+        source_request_id=body.source_request_id,
+        username=current_user["username"],
+        rating=body.rating,
+        category=body.category,
+        description=body.description,
+    )
+    if result is None:
+        raise HTTPException(404, "找不到可反馈的检索记录")
+    return result
