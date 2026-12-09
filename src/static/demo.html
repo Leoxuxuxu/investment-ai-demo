@@ -27,6 +27,7 @@
   <main>
     <section>
       <h2>上传现金流</h2>
+      <p><a href="/demo/samples/c01.csv" download>下载 C01 模拟 CSV</a>（4 行，含 2 条练习用异常）</p>
       <form id="uploadForm">
         <label>客户 ID <input name="client_id" value="C01" required></label><br>
         <label>CSV 文件 <input name="file" type="file" accept=".csv" required></label><br>
@@ -141,7 +142,7 @@
 
       await runAction("uploadResult", "正在上传并校验 CSV…", async () => {
         const data = await callApi("/uploads", { method: "POST", body });
-        return `上传成功 · 批次 ${data.batch_id} · 正常 ${data.clean_count} 行 · 异常 ${data.error_count} 行`;
+        return `上传成功 · 批次 ${data.batch_id} · 共 ${data.total_rows} 行 · 正常 ${data.clean_count} 行 · 异常 ${data.error_count} 行`;
       });
     };
 

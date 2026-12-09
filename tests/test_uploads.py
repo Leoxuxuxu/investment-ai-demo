@@ -52,3 +52,15 @@ def test_rows_cleaned_and_errors_reported(authenticated_user_a):
     body = response.json()
     assert (body["total_rows"], body["clean_count"], body["error_count"]) == (4, 1, 3)
     assert {e["reason"] for e in body["errors"]} == {"重复记录", "日期无效", "金额为空"}
+
+
+def test_demo_sample_download_and_upload(authenticated_user_a):
+    with TestClient(app) as client:
+        assert 'href="/demo/samples/c01.csv"' in client.get("/demo").text
+        sample = client.get("/demo/samples/c01.csv")
+        assert sample.status_code == 200
+        response = client.post("/uploads", data={"client_id": "C01"},
+                               files={"file": ("c01.csv", sample.content, "text/csv")})
+        assert response.status_code == 200
+        result = response.json()
+        assert (result["total_rows"], result["clean_count"], result["error_count"]) == (4, 2, 2)

@@ -1,0 +1,5 @@
+﻿任务,执行方式,修复前观察,复测结果,证据
+登录缺少签名配置,日志核查及自动化接口回归,登录返回500且堆栈指向缺少JWT_SECRET,返回503和可追踪请求ID且未签发令牌,tests/test_auth.py
+正常登录与错密码,自动化接口回归,历史登录受阻,配置有效时正确凭据200且返回令牌；错误密码401,tests/test_auth.py
+取得模拟文件并上传,页面前后截图及自动化接口回归,上传区无样例下载入口且操作者询问样例位置,页面提供下载；下载的原文件上传后共4行且正常2行异常2行,tests/test_uploads.py；uat_evidence/upload_before.png；uat_evidence/upload_after.png
+其他既有路径,自动化回归,按仓库现有测试范围复核,全套123项通过；1条TestClient弃用警告,outputs/uat_regression.log（本地）

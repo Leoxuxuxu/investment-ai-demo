@@ -65,3 +65,12 @@ def test_login_success(monkeypatch):
     body = response.json()
     assert body["token_type"] == "bearer"
     assert body["access_token"]
+
+
+def test_login_without_signing_key(monkeypatch):
+    monkeypatch.delenv("JWT_SECRET", raising=False)
+    response = client.post("/login", data={"username": "user_a", "password": "LocalTestA-2026"})
+    assert response.status_code == 503
+    assert response.json()["code"] == "LOGIN_UNAVAILABLE"
+    assert response.json()["request_id"] == response.headers["x-request-id"]
+    assert "access_token" not in response.json()

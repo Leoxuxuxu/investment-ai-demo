@@ -28,10 +28,14 @@ def authenticate_user(username: str, password: str) -> dict | None:
     return {"username": user["username"]}
 
 
+class TokenSigningUnavailable(RuntimeError):
+    pass
+
+
 def create_access_token(username: str) -> str:
     secret = os.environ.get("JWT_SECRET")
     if not secret:
-        raise RuntimeError("缺少JWT_SECRET环境配置")
+        raise TokenSigningUnavailable("缺少JWT_SECRET环境配置")
 
     expires = datetime.now(timezone.utc) + timedelta(
         minutes=ACCESS_TOKEN_EXPIRE_MINUTES

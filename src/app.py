@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse, FileResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from src.api.routes import router
+from src.services.auth import TokenSigningUnavailable
 from src.schemas import ErrorItem, ErrorResponse
 
 import json
@@ -32,6 +33,12 @@ app = FastAPI(title="投资资料处理助手")
 def demo_page():
     page = FilePath(__file__).resolve().parent / "static" / "demo.html"
     return FileResponse(page)
+
+@app.get("/demo/samples/c01.csv", include_in_schema=False)
+def demo_cashflow_sample():
+    path = FilePath(__file__).resolve().parent / "static" / "c01.csv"
+    return FileResponse(path, media_type="text/csv", filename="c01.csv")
+
 
 output_dir = FilePath(__file__).resolve().parent.parent / "outputs"
 output_dir.mkdir(parents=True, exist_ok=True)
@@ -125,6 +132,13 @@ def error_response(
         content=body.model_dump(mode="json"),
         headers=response_headers,
     )
+
+
+@app.exception_handler(TokenSigningUnavailable)
+async def handle_signing_unavailable(request: Request, exc: TokenSigningUnavailable):
+    request.state.exception_type = type(exc).__name__
+    log_internal_exception(logger, request, exc)
+    return error_response(request, 503, "LOGIN_UNAVAILABLE", "登录服务尚未就绪，请联系演示管理员。")
 
 
 @app.exception_handler(StarletteHTTPException)

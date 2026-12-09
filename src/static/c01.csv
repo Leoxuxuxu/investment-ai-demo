@@ -1,0 +1,5 @@
+client_id,account_id,date,amount
+C01,A01,2026-07-01,100.50
+C01,A01,2026-07-02,-20.25
+C01,A01,bad-date,30
+C01,A01,2026-07-03,
