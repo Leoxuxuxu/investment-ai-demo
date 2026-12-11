@@ -2,7 +2,9 @@
 
 `investment-ai-demo` 是一个使用模拟投资数据的个人学习项目。项目计划将资料导入、数据清洗、账户查询、业务规则检索和异常报告串联起来，帮助投资数据处理人员减少重复操作，并追查数据问题。
 
-当前已实现 FastAPI 接口、客户权限、CSV上传清洗、批次持久化与去重、账户查询及异常CSV报告。账户和权限使用模拟数据，批次按JSON存入数据库；保留命令行JSONL输出。向量检索、AI问答和独立业务前端尚未实现。
+当前已实现 FastAPI 接口、客户权限、CSV上传清洗、批次持久化与去重、账户查询及异常CSV报告。账户和权限使用模拟数据，批次按JSON存入数据库；保留命令行JSONL输出。浏览器演示入口为 /demo。离线检索评测使用模拟向量与关键词融合，网页规则搜索使用关键词。
+
+首次运行请从[可复现演示指南](docs/demo_guide.md)开始。指南覆盖全新安装、登录、样例上传、离线评测及排障。
 
 ## 目标用户
 
@@ -121,103 +123,12 @@ investment-ai-demo/
     └── errors.jsonl             异常记录与原因
 ```
 
-## 干净环境启动API
-
-执行环境：Windows + Git Bash，已安装Python 3.14及Git。在全新源码副本根目录执行。不要复制旧项目的`.venv`、`.env`、数据库或`outputs`。这是新目录、新虚拟环境、新SQLite数据库的复现，不是全新操作系统或PostgreSQL部署验证。
-
-以下是当前API演示入口；后面的命令行说明用于独立的本地CSV清洗功能。每一步成功后再继续，失败时记录错误并停止。
-
-### 创建环境并安装
-
-```bash
-if [ -n "$VIRTUAL_ENV" ]; then
-  deactivate
-fi
-py -3.14 -m venv .venv
-source .venv/Scripts/activate
-python --version
-python -c "import sys; print(sys.executable)"
-mkdir -p outputs/m1
-set -o pipefail
-python -m pip install -r requirements.txt 2>&1 | tee outputs/m1/install.log
-install_exit=$?
-echo "安装退出码: $install_exit"
-python -m pip check 2>&1 | tee outputs/m1/pip_check.log
-```
-
-Python路径应指向本副本的`.venv`。安装退出码应为0，pip check应无依赖冲突。
-
-### 配置与首次建表
-
-```bash
-unset DATABASE_URL
-export JWT_SECRET="$(python -c 'import secrets; print(secrets.token_hex(32))')"
-python -m src.init_db
-python -c "from src.repositories.upload_batches import create_batch_table; create_batch_table(); print('upload_batches ready')"
-```
-
-清除继承的DATABASE_URL后使用本副本`outputs/investment.db`，避免连接其他数据库。JWT_SECRET仅供本次本地演示，不打印、不提交；启动服务须在同一终端中进行。重置密钥后需重新登录。
-
-全新库预期基础数据为clients=2、accounts=2、documents=3，并显示`upload_batches ready`。批次模型需显式导入和建表；仅运行init_db不能保证创建它。建表不等于旧库迁移，create_all不会自动给已有表补fingerprint字段。此流程仅适用于全新库。
-
-### 回归测试
-
-```bash
-pytest_tmp="$(mktemp -d "$PWD/outputs/pytest-m1-XXXXXXXX")"
-python -m pytest -v --basetemp="$pytest_tmp" 2>&1 | tee outputs/m1/full_tests.log
-test_exit=$?
-echo "测试退出码: $test_exit"
-```
-
-上次记录为64 passed；本次以实际输出为准。测试使用独立临时SQLite和模拟认证，不能代替下面的真实登录及HTTP请求检查。
-
-### 启动与登录
-
-```bash
-python -m uvicorn src.app:app --host 127.0.0.1 --port 8040 --no-access-log
-```
-
-打开 http://127.0.0.1:8040/docs 。此端口用于当前副本，与旧Docker演示的8030区分。
-
-点击Authorize，使用user_a及此前设置的测试密码。仓库只包含测试用户密码哈希，不包含明文密码；已有哈希会随克隆复制，所以仍需知道对应测试密码。新读者若没有凭据，须先由维护者安排本地测试用户配置；当前尚无首次运行创建用户的工具。不要把密码或token写入README、日志或截图。
-
-Authorize调用/login获取新的token，并用于后续请求。不要沿用旧环境的token。
-
-### 最小业务复现
-
-在新副本创建`data/sample/m1_acceptance.csv`，保存为UTF-8：
-
-```csv
-client_id,account_id,date,amount
-C01,A01,2026-07-01,100.50
-C01,A01,2026-07-02,-20.25
-C01,A01,bad-date,30
-C01,A01,2026-07-03,
-```
-
-最后一行末尾只有一个逗号，表示空金额，共四个字段。
-
-| 操作 | 预期结果 |
-|---|---|
-| GET /health | 200 |
-| POST /uploads：client_id填C01，上传上述文件 | 首次200，总数4、正常2、异常2，返回batch_id |
-| GET /accounts/A01，user_a | 200 |
-| GET /accounts/A02，user_a | 403 |
-| GET /reports/{batch_id}，填本次返回的ID | 200，CSV含坏日期与空金额两条异常 |
-| 重复上传相同内容 | 409，不新增批次 |
-
-将实际报告下载到`outputs/m1/`，记录状态码、行数和批次ID。不要硬编码历史batch_id。重复导入返回409时，使用第一次保存的batch_id；不要为重试删除原库。
-
-按Ctrl+C停止前台服务。将源码提交号、安装/测试输出、登录及接口结果记录到`docs/m1_acceptance.md`；预期结果不能替代实际执行证据。
-
-新版批次持久化及指纹去重尚需单独验证Docker/PostgreSQL部署和迁移。旧v1/v2镜像验证结果不能直接代表当前源码。
-
 ## 命令行清洗：安装与运行
 
 在 PowerShell 中进入项目根目录：
 
 ```powershell
-cd "C:\Users\leoxu\Desktop\个人练习\investment-ai-demo"
+cd .\investment-ai-demo
 ```
 
 已有 `.venv` 时，安装依赖并运行：
