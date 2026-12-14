@@ -1,5 +1,6 @@
 import json
 import math
+import re
 from pathlib import Path
 
 
@@ -96,6 +97,19 @@ def build_index(chunks: list[dict]) -> dict:
     }
 
 
+# 仅扩展查询，不改变文档编码。不存在的日期也需要找到校验规则。
+DATE_EXPRESSION = re.compile(
+    r"年月日|(?<!\d)\d{4}([-/.])\d{1,2}\1\d{1,2}(?!\d)"
+    r"|(?<!\d)\d{4}年\d{1,2}月\d{1,2}[日号]"
+)
+
+
+def expand_date_query(query: str) -> str:
+    if "日期" not in query and DATE_EXPRESSION.search(query):
+        return query + " 日期"
+    return query
+
+
 def search_vectors(
     index: dict,
     query: str,
@@ -117,7 +131,7 @@ def search_vectors(
     ):
         raise ValueError("索引编码配置不一致，请重新生成索引")
 
-    query_vector = embed_text(query)
+    query_vector = embed_text(expand_date_query(query))
 
     if not any(query_vector):
         return {

@@ -3,6 +3,7 @@ import csv
 import json
 from pathlib import Path
 
+from src.services.permissions import allowed_client_ids
 from src.practice_chunking import chunk_by_rule
 from src.practice_hybrid_retrieval import RRF_K, TOP_K, fuse, keyword_search
 from src.practice_vector_retrieval import build_index, search_vectors
@@ -12,18 +13,12 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data" / "rag_demo"
 OUTPUT_DIR = ROOT / "outputs" / "offline_retrieval"
 
-# 本次固定测试身份。client_id 是用户想查谁，权限由 user_id 决定。
-PERMISSIONS = {
-    "user_a": {"C01"},
-    "user_b": {"C02"},
-}
-
 EVAL_K = 3
 
 
 def retrieve(question, user_id, client_id, chunks, index):
     """只接收检索所需的信息，不读取标准答案或标准证据。"""
-    allowed_clients = PERMISSIONS.get(user_id, set())
+    allowed_clients = allowed_client_ids(user_id)
     if client_id not in allowed_clients:
         return "forbidden", []
 

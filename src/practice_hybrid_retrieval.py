@@ -3,7 +3,7 @@ import json
 import re
 from pathlib import Path
 
-from src.practice_vector_retrieval import build_index, search_vectors
+from src.practice_vector_retrieval import build_index, expand_date_query, search_vectors
 from src.services.permissions import can_access_client
 
 
@@ -28,7 +28,12 @@ def bigrams(text):
 
 
 def keyword_search(chunks, question, allowed):
-    query_terms = bigrams(question)
+    query_terms = bigrams(expand_date_query(question))
+
+    # 对金额正负号相关问题进行关键词扩展
+    if any(word in question for word in ("负号", "金额符号", "符号规则")):
+        query_terms.update(bigrams("负金额 负号"))
+
     hits = []
 
     for chunk in chunks:

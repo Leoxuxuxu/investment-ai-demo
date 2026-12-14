@@ -10,6 +10,7 @@ import asyncio
 import logging
 from contextlib import aclosing
 from uuid import uuid4
+from pydantic import BaseModel, ConfigDict, Field
 
 from src.schemas import (
     HealthResponse,
@@ -41,6 +42,10 @@ from src.repositories.documents import get_documents_source
 from src.services.search import search_documents
 from src.practice_sse import mock_fragments
 from src.repositories.feedback import save_feedback, save_retrieval
+from src.practice_m2_evaluation import load_knowledge
+from src.practice_offline_retrieval import retrieve
+from src.practice_live_rag import RAGAnswer, live_answer
+from src.practice_grounded_answer import validate_citations
 
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/login")
@@ -491,4 +496,87 @@ def submit_feedback(
     )
     if result is None:
         raise HTTPException(404, "找不到可反馈的检索记录")
+    return result
+
+
+class RAGQuestion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    client_id: str = Field(pattern=r"^C[0-9]{2}$")
+    question: str = Field(min_length=1, max_length=500)
+
+
+@router.post("/rag/ask", response_model=RAGAnswer)
+def ask_rag(
+    body: RAGQuestion,
+    request: Request,
+    current_user: Annotated[dict, Depends(get_current_user)],
+):
+    # 1. 检查客户权限
+    require_client_access(
+        request,
+        current_user,
+        body.client_id,
+    )
+
+    username = current_user["username"]
+    allowed_clients = allowed_client_ids(username)
+
+    # 2. 加载知识库
+    chunks, originals, index = load_knowledge()
+
+    # 3. 执行混合检索
+    status, candidates = retrieve(
+        body.question,
+        username,
+        body.client_id,
+        chunks,
+        index,
+    )
+
+    if status == "forbidden":
+        raise HTTPException(
+            status_code=403,
+            detail="无权访问",
+        )
+
+    # 4. 检查所有候选证据
+    hits = []
+
+    for candidate in candidates:
+        chunk = originals[candidate["chunk_id"]]
+
+        if (
+            candidate["client_id"] != body.client_id
+            or chunk["client_id"] != body.client_id
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="无权访问",
+            )
+
+        hits.append(chunk)
+
+    # 5. 调用真实模型
+    result = live_answer(
+        body.question,
+        hits,
+        allowed_clients=allowed_clients,
+        client_id=body.client_id,
+    )
+
+    # 6. 验证引用
+    try:
+        validate_citations(
+            result,
+            hits,
+            originals,
+            allowed_clients=allowed_clients,
+            client_id=body.client_id,
+        )
+    except PermissionError:
+        raise HTTPException(403, "无权访问")
+    except ValueError:
+        raise HTTPException(502, "引用验证失败")
+
     return result
